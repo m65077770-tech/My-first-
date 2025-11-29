@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telegram Mini App - Earn Money</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <!-- Firebase SDKs for Web App and Realtime Database (Necessary for Leaderboard) -->
+    <!-- Note: In a real environment, you must initialize this with __firebase_config -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+    <style>
+        .page { display: none; }
+        .page.active { display: block; }
+        .loader { border-top-color: #3B82F6; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .animate-spin { animation: spin 1s linear infinite; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Navigation Bar -->
+    <nav class="bg-blue-600 text-white p-4 sticky top-0 z-50 shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold">💎 EarnApp</h1>
+            <div class="flex gap-2">
+                <span id="userBalance" class="bg-blue-700 px-3 py-1 rounded-lg">$0.00</span>
+                <button onclick="toggleMenu()" class="lg:hidden">☰</button>
+            </div>
+        </div>
+        <!-- Mobile Menu -->
+        <div id="mobileMenu" class="hidden mt-4">
+            <div class="flex flex-col gap-2">
+                <button onclick="showPage('dashboard')" class="text-left py-2 hover:bg-blue-700 px-2 rounded">Dashboard</button>
+                <button onclick="showPage('earn')" class="text-left py-2 hover:bg-blue-700 px-2 rounded">Earn Money</button>
+                <button onclick="showPage('leaderboard'); loadLeaderboard();" class="text-left py-2 hover:bg-blue-700 px-2 rounded">Leaderboard</button>
+                <button onclick="showPage('referral')" class="text-left py-2 hover:bg-blue-700 px-2 rounded">Referrals</button>
+                <button onclick="showPage('withdraw')" class="text-left py-2 hover:bg-blue-700 px-2 rounded">Withdraw</button>
+                <button onclick="showPage('profile')" class="text-left py-2 hover:bg-blue-700 px-2 rounded">Profile</button>
+                <button id="adminNavBtn" onclick="showPage('admin')" class="hidden text-left py-2 hover:bg-blue-700 px-2 rounded bg-red-600">Admin Panel</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Desktop Navigation -->
+    <div class="hidden lg:block bg-white shadow-md sticky top-16 z-40">
+        <div class="container mx-auto flex gap-4 p-2">
+            <button onclick="showPage('dashboard')" class="px-4 py-2 hover:bg-blue-100 rounded-lg transition">Dashboard</button>
+            <button onclick="showPage('earn')" class="px-4 py-2 hover:bg-blue-100 rounded-lg transition">Earn Money</button>
+            <button onclick="showPage('leaderboard'); loadLeaderboard();" class="px-4 py-2 hover:bg-blue-100 rounded-lg transition">Leaderboard</button>
+            <button onclick="showPage('referral')" class="px-4 py-2 hover:bg-blue-100 rounded-lg transition">Referrals</button>
+            <button onclick="showPage('withdraw')" class="px-4 py-2 hover:bg-blue-100 rounded-lg transition">Withdraw</button>
+            <button onclick="showPage('profile')" class="px-4 py-2 hover:bg-blue-100 rounded-lg transition">Profile</button>
+            <button id="adminNavBtnDesktop" onclick="showPage('admin')" class="hidden px-4 py-2 bg-red-600 text-white hover:bg-red-700 rounded-lg transition">Admin Panel</button>
+        </div>
+    </div>
+
+    <!-- Main Content Container -->
+    <div class="container mx-auto p-4 mt-4">
+        
+        <!-- Dashboard Page -->
+        <div id="dashboard" class="page active">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">Dashboard</h2>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                    <p class="text-xs text-gray-500">Your Balance</p>
+                    <p class="text-2xl font-bold text-blue-600" id="currentBalanceDisplay">$0.00</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                    <p class="text-xs text-gray-500">Total Earned</p>
+                    <p class="text-2xl font-bold text-green-600" id="totalEarnings">0.00</p>
+                </div>
+            </div>
+            
+            <h3 class="text-xl font-semibold mb-4 text-gray-800">Daily Task</h3>
+            <div class="bg-white p-4 rounded-lg shadow-md mb-6 flex justify-between items-center">
+                <p class="text-gray-700">Daily Check-in Bonus ($0.10)</p>
+                <button onclick="claimDaily()" class="bg-yellow-500 text-white px-4 py-2 rounded-lg hover:bg-yellow-600">
+                    Claim
+                </button>
+            </div>
+
+            <h3 class="text-xl font-semibold mb-4 text-gray-800">Recent Activity</h3>
+            <div id="recentActivity" class="bg-white p-4 rounded-lg shadow-md space-y-3 text-sm text-gray-700">
+                <div class="border-b pb-2">05:50 PM - App Initialized</div>
+            </div>
+        </div>
+
+        <!-- Earn Money Page -->
+        <div id="earn" class="page">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">Earn Money</h2>
+            <p class="mb-4 text-gray-600">Watch ads and complete quick tasks to earn money.</p>
+            
+            <h3 class="text-xl font-semibold mb-4 text-gray-800">Available Tasks</h3>
+            <div id="adsList" class="space-y-4">
+                <!-- Ads will be loaded here by JavaScript -->
+            </div>
+            
+            <h3 class="text-xl font-semibold mt-8 mb-4 text-gray-800">Quick Tasks</h3>
+            <div class="bg-white p-4 rounded-lg shadow-md mb-4 flex justify-between items-center">
+                <p class="text-gray-700">Share on Telegram ($0.05)</p>
+                <button onclick="shareTask()" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600">
+                    Share
+                </button>
+            </div>
+        </div>
+        
+        <!-- Leaderboard Page -->
+        <div id="leaderboard" class="page">
+            <h2 class="text-2xl font-bold mb-6">🏆 Top 10 Global Earners</h2>
+            
+            <div class="bg-white shadow-lg rounded-xl overflow-hidden">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- Data will be dynamically loaded by JavaScript (loadLeaderboard) -->
+                        <tr>
+                            <td colspan="3" class="px-6 py-4 text-center">
+                                <div class="loader inline-block w-6 h-6 border-4 border-gray-300 rounded-full animate-spin"></div>
+                                Loading Top Earners...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Referral Page -->
+        <div id="referral" class="page">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">Refer & Earn</h2>
+            <div class="bg-white p-4 rounded-lg shadow-md mb-6">
+                <p class="text-lg font-semibold mb-2">Your Referral Link</p>
+                <div class="flex gap-2">
+                    <input type="text" id="refLink" readonly class="flex-grow border p-2 rounded text-sm bg-gray-100" value="Your link will appear here">
+                    <button onclick="copyRefLink()" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">Copy</button>
+                </div>
+                <p class="mt-2 text-sm text-gray-600">Share this link to invite users. You earn 10% of their ad earnings!</p>
+            </div>
+            
+            <div class="bg-white p-4 rounded-lg shadow-md text-center">
+                <p class="text-xs text-gray-500">Total Referrals</p>
+                <p class="text-2xl font-bold text-teal-600" id="referralCount">0</p>
+            </div>
+        </div>
+
+        <!-- Withdraw Page -->
+        <div id="withdraw" class="page">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">Withdraw Funds</h2>
+            <div class="bg-white p-4 rounded-lg shadow-md mb-6">
+                <p class="text-lg font-semibold mb-2">Available Balance: <span id="withdrawBalance" class="text-green-600">$0.00</span></p>
+                <p class="text-sm text-gray-600 mb-4">Minimum withdrawal amount: $10.00</p>
+                
+                <form onsubmit="requestWithdrawal(event)">
+                    <div class="space-y-4">
+                        <div>
+                            <label for="withdrawAmount" class="block text-sm font-medium mb-2">Amount to Withdraw ($)</label>
+                            <input type="number" id="withdrawAmount" step="0.01" min="10" class="w-full border p-2 rounded" required>
+                        </div>
+                        <div>
+                            <label for="paymentMethod" class="block text-sm font-medium mb-2">Payment Method</label>
+                            <select id="paymentMethod" class="w-full border p-2 rounded" required>
+                                <option value="nagad">Nagad</option>
+                                <option value="bkash">Bkash</option>
+                                <option value="paypal">PayPal</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="accountDetails" class="block text-sm font-medium mb-2">Account Details (Number/Email)</label>
+                            <input type="text" id="accountDetails" class="w-full border p-2 rounded" required placeholder="Your Nagad/Bkash Number or PayPal Email">
+                        </div>
+                        <button type="submit" class="w-full bg-red-500 text-white py-2 rounded-lg hover:bg-red-600">
+                            Request Withdrawal
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Profile Page -->
+        <div id="profile" class="page">
+            <h2 class="text-2xl font-bold mb-6 text-gray-800">User Profile</h2>
+            <div class="bg-white p-6 rounded-lg shadow-md space-y-4">
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Telegram User ID</p>
+                    <p class="text-lg font-semibold" id="userId">#Loading...</p>
+                </div>
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Username</p>
+                    <p class="text-lg font-semibold" id="username">@Loading...</p>
+                </div>
+                <div>
+                    <p class="text-sm font-medium text-gray-500">Join Date</p>
+                    <p class="text-lg font-semibold" id="joinDate">Loading...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin Panel -->
+        <div id="admin" class="page">
+            <h2 class="text-2xl font-bold mb-6 text-red-600">Admin Panel (DANGER ZONE)</h2>
+            <div class="bg-white p-4 rounded-lg shadow-md">
+                <div class="flex border-b mb-4">
+                    <button id="tabAds" class="admin-tab px-4 py-2 border-b-2 border-blue-500 font-semibold" onclick="showAdminTab('ads')">Manage Ads</button>
+                    <button id="tabWithdrawals" class="admin-tab px-4 py-2 text-gray-500" onclick="showAdminTab('withdrawals')">Withdrawals</button>
+                </div>
+                
+                <div id="admin-ads" class="admin-content">
+                    <h3 class="text-xl font-semibold mb-3">Ad Management</h3>
+                    <button onclick="showAddAdModal()" class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">
+                        + Add New Ad
+                    </button>
+                    <div id="currentAdList" class="mt-4 space-y-2">
+                        <!-- Ads will be listed here -->
+                    </div>
+                </div>
+
+                <div id="admin-withdrawals" class="admin-content hidden">
+                    <h3 class="text-xl font-semibold mb-3">Pending Withdrawals</h3>
+                    <p class="text-gray-500">No pending requests in this demo.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals and Notifications -->
+    <div id="adModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg p-6 max-w-md w-full text-center">
+            <h3 class="font-bold text-xl mb-4 text-blue-600">Viewing Ad...</h3>
+            <p class="mb-4">Please wait for the ad duration to complete.</p>
+            <div class="w-full bg-gray-200 rounded-full h-4 mb-4">
+                <div id="adProgress" class="bg-green-500 h-4 rounded-full transition-all duration-1000" style="width: 0%"></div>
+            </div>
+            <p class="text-3xl font-mono text-gray-700"><span id="adTimer">30</span>s</p>
+        </div>
+    </div>
+    
+    <div id="notificationContainer" class="fixed top-2 right-2 space-y-2 z-[100]">
+        <!-- Notifications appear here -->
+    </div>
+
+
+    <script>
+        // Initialize Telegram WebApp
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.ready();
+            tg.expand();
+        }
+        
+        // ⭐ Firebase Configuration and Initialization ⭐
+        const firebaseConfig = {
+            apiKey: "AIzaSyACxca3u0GZH4Z3R-gtCBIp-mpd9Nk1iC8", // Change this
+            authDomain: "mini-app-be1ce.firebaseapp.com.firebaseapp.com", // Change this
+            projectId: "mini-app-be1ce", // Change this
+            databaseURL: "mini-app-be1ce.firebasestorage.app", // Change this
+        };
+        
+        let database = null;
+        if (typeof firebase !== 'undefined') {
+            try {
+                firebase.initializeApp(firebaseConfig);
+                database = firebase.database();
+            } catch (e) {
+                console.error("Firebase Initialization Error:", e);
+            }
+        } else {
+             console.warn("Firebase SDK not found. Using dummy data.");
+        }
+
+
+        // App State (Demo Data)
+        let appState = {
+            balance: 5.25,
+            totalEarnings: 15.75,
+            referralCount: 3,
+            isAdmin: true, // Set to true for demo purposes
+            userId: 1234567890, // DEMO USER ID
+            username: 'DemoUser',
+            dailyClaimed: false,
+            ads: [
+                { id: 1, title: 'Watch Video Ad 1', reward: 0.05, duration: 30 },
+                { id: 2, title: 'Interactive Ad 2', reward: 0.08, duration: 45 },
+            ],
+            adsWatched: 0,
+            maxAdsPerDay: 20
+        };
+
+        // Initialize App
+        function initApp() {
+            // Get Telegram user data (or fallback for testing)
+            if (tg?.initDataUnsafe?.user) {
+                appState.userId = tg.initDataUnsafe.user.id;
+                appState.username = tg.initDataUnsafe.user.username || tg.initDataUnsafe.user.first_name;
+                const adminIds = [7480500495]; // Replace with actual admin Telegram IDs
+                appState.isAdmin = adminIds.includes(appState.userId);
+            }
+
+            // Note: In a production app, you would fetch user data from Firebase here
+            
+            updateUI();
+            loadAds();
+            
+            if (appState.isAdmin) {
+                document.getElementById('adminNavBtn').classList.remove('hidden');
+                document.getElementById('adminNavBtnDesktop').classList.remove('hidden');
+            }
+
+            document.getElementById('userId').textContent = '#' + appState.userId;
+            document.getElementById('username').textContent = '@' + appState.username;
+            document.getElementById('joinDate').textContent = new Date().toLocaleDateString();
+            document.getElementById('refLink').value = `https://t.me/@Rrrrttttggtgu_bot?start=ref_${appState.userId}`;
+        }
+
+        // Update UI elements
+        function updateUI() {
+            document.getElementById('userBalance').textContent = '$' + appState.balance.toFixed(2);
+            document.getElementById('currentBalanceDisplay').textContent = '$' + appState.balance.toFixed(2);
+            document.getElementById('totalEarnings').textContent = appState.totalEarnings.toFixed(2);
+            document.getElementById('referralCount').textContent = appState.referralCount;
+            document.getElementById('withdrawBalance').textContent = '$' + appState.balance.toFixed(2);
+        }
+
+        // Page Navigation
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(page => {
+                page.classList.remove('active');
+            });
+            document.getElementById(pageId).classList.add('active');
+            document.getElementById('mobileMenu').classList.add('hidden');
+        }
+
+        // Toggle Mobile Menu
+        function toggleMenu() {
+            const menu = document.getElementById('mobileMenu');
+            menu.classList.toggle('hidden');
+        }
+
+        // Notification System (Replaces alert())
+        function showNotification(message, type = 'info') {
+            const container = document.getElementById('notificationContainer');
+            const colorClass = 
+                type === 'success' ? 'bg-green-500' :
+                type === 'error' ? 'bg-red-500' :
+                'bg-blue-500';
+            
+            const notification = document.createElement('div');
+            notification.className = `${colorClass} text-white p-3 rounded-lg shadow-xl text-sm transition-opacity duration-300 opacity-0 transform translate-x-10`;
+            notification.textContent = message;
+
+            container.appendChild(notification);
+            
+            // Fade in
+            setTimeout(() => {
+                notification.classList.remove('opacity-0', 'translate-x-10');
+                notification.classList.add('opacity-100', 'translate-x-0');
+            }, 50);
+
+            // Fade out and remove
+            setTimeout(() => {
+                notification.classList.remove('opacity-100', 'translate-x-0');
+                notification.classList.add('opacity-0', 'translate-x-10');
+                notification.addEventListener('transitionend', () => notification.remove());
+            }, 4000);
+        }
+
+        // Activity Logging
+        function addActivity(text) {
+            const activityContainer = document.getElementById('recentActivity');
+            const time = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            const newEntry = document.createElement('div');
+            newEntry.className = 'border-b pb-2';
+            newEntry.textContent = `${time} - ${text}`;
+            
+            if (activityContainer.firstChild) {
+                activityContainer.insertBefore(newEntry, activityContainer.firstChild);
+            } else {
+                activityContainer.appendChild(newEntry);
+            }
+        }
+        
+        // Earn Money Functions
+        function loadAds() {
+            const adsList = document.getElementById('adsList');
+            const ads = appState.ads;
+            
+            adsList.innerHTML = ads.map(ad => `
+                <div class="border p-4 rounded-lg flex justify-between items-center bg-white">
+                    <div>
+                        <p class="font-semibold">${ad.title}</p>
+                        <p class="text-sm text-gray-600">Reward: $${ad.reward.toFixed(2)}</p>
+                    </div>
+                    <button onclick="watchAd(${ad.id}, ${ad.reward}, ${ad.duration})" 
+                            class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 disabled:bg-gray-400"
+                            ${appState.adsWatched >= appState.maxAdsPerDay ? 'disabled' : ''}>
+                        ${appState.adsWatched >= appState.maxAdsPerDay ? 'Limit Reached' : 'Watch'}
+                    </button>
+                </div>
+            `).join('');
+            
+            // Update admin ad list as well
+            if (appState.isAdmin) {
+                const adminAdList = document.getElementById('currentAdList');
+                adminAdList.innerHTML = ads.map(ad => `
+                    <div class="flex justify-between items-center border p-3 rounded bg-gray-50 text-sm">
+                        <span>${ad.title} ($${ad.reward.toFixed(2)} / ${ad.duration}s)</span>
+                        <button onclick="deleteAd(${ad.id})" class="text-red-500 hover:text-red-700 font-bold">X</button>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function watchAd(adId, reward, duration) {
+            if (appState.adsWatched >= appState.maxAdsPerDay) {
+                showNotification('Daily ad limit reached! Come back tomorrow.', 'error');
+                return;
+            }
+
+            const modal = document.getElementById('adModal');
+            modal.classList.remove('hidden');
+            
+            let timeLeft = duration;
+            const timer = document.getElementById('adTimer');
+            const progress = document.getElementById('adProgress');
+            
+            const interval = setInterval(() => {
+                timeLeft--;
+                timer.textContent = timeLeft;
+                progress.style.width = ((duration - timeLeft) / duration * 100) + '%';
+                
+                if (timeLeft <= 0) {
+                    clearInterval(interval);
+                    modal.classList.add('hidden');
+                    
+                    appState.balance += reward;
+                    appState.totalEarnings += reward;
+                    appState.adsWatched++;
+                    
+                    // In a real app, update Firebase here
+                    
+                    updateUI();
+                    loadAds();
+                    addActivity(`Earned $${reward.toFixed(2)} from watching ad`);
+                    showNotification(`You earned $${reward.toFixed(2)}!`, 'success');
+                }
+            }, 1000);
+        }
+        
+        function claimDaily() {
+            if (appState.dailyClaimed) {
+                showNotification('You have already claimed your daily bonus today.', 'info');
+                return;
+            }
+            
+            const reward = 0.10;
+            appState.balance += reward;
+            appState.totalEarnings += reward;
+            appState.dailyClaimed = true;
+
+            // In a real app, update Firebase here
+            
+            updateUI();
+            addActivity(`Claimed daily bonus of $${reward.toFixed(2)}`);
+            showNotification(`Daily bonus claimed! +$${reward.toFixed(2)}`, 'success');
+        }
+
+        function shareTask() {
+            showNotification('Sharing functionality would be implemented using Telegram WebApp methods (e.g., shareText).', 'info');
+            // DEMO: Simulate success
+            const reward = 0.05;
+            appState.balance += reward;
+            appState.totalEarnings += reward;
+            updateUI();
+            addActivity(`Earned $${reward.toFixed(2)} from sharing task`);
+            showNotification(`Share task complete! +$${reward.toFixed(2)}`, 'success');
+        }
+
+        function copyRefLink() {
+            const linkInput = document.getElementById('refLink');
+            linkInput.select();
+            linkInput.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            showNotification('Referral link copied to clipboard!', 'success');
+        }
+
+        function requestWithdrawal(event) {
+            event.preventDefault();
+            const amount = parseFloat(document.getElementById('withdrawAmount').value);
+            const method = document.getElementById('paymentMethod').value;
+            const details = document.getElementById('accountDetails').value;
+
+            if (amount < 10.00) {
+                showNotification('Minimum withdrawal amount is $10.00', 'error');
+                return;
+            }
+            if (amount > appState.balance) {
+                showNotification('Insufficient balance.', 'error');
+                return;
+            }
+
+            // In a real app, send withdrawal request to Firebase
+            
+            appState.balance -= amount;
+            updateUI();
+            addActivity(`Requested withdrawal of $${amount.toFixed(2)} via ${method}`);
+            showNotification(`Withdrawal request for $${amount.toFixed(2)} submitted successfully!`, 'success');
+            event.target.reset();
+        }
+
+        // ⭐ Leaderboard Function ⭐
+        function loadLeaderboard() {
+            const tableBody = document.getElementById('leaderboardTableBody');
+            
+            // Show loading spinner
+            tableBody.innerHTML = `<tr><td colspan="3" class="px-6 py-4 text-center">
+                <div class="loader inline-block w-6 h-6 border-4 border-gray-300 rounded-full animate-spin"></div>
+                Loading Top Earners...
+            </td></tr>`; 
+            
+            // DEMO DATA (simulating fetched data for preview)
+            const dummyUsers = [
+                { id: 100, name: 'CryptoKing', balance: 50.50 },
+                { id: 200, name: 'EarnMaster', balance: 45.90 },
+                { id: 300, name: 'TopRanker', balance: 39.15 },
+                { id: appState.userId, name: appState.username, balance: appState.balance }, // Current user
+                { id: 500, name: 'MinionUser', balance: 25.00 },
+                { id: 600, name: 'TesterX', balance: 18.20 },
+                { id: 700, name: 'Gamer77', balance: 15.00 },
+                { id: 800, name: 'EarningBot', balance: 12.00 },
+                { id: 900, name: 'ReferralPro', balance: 10.00 },
+                { id: 1000, name: 'Newbie', balance: 8.50 },
+            ].sort((a, b) => b.balance - a.balance).slice(0, 10); 
+
+            // Render Demo Data after a short delay
+            setTimeout(() => {
+                tableBody.innerHTML = ''; 
+                dummyUsers.forEach((user, index) => {
+                    const row = tableBody.insertRow();
+                    row.classList.add('border-b');
+
+                    const rankCell = row.insertCell();
+                    rankCell.className = 'p-3 font-bold text-center';
+                    rankCell.textContent = index + 1;
+                    
+                    const nameCell = row.insertCell();
+                    nameCell.className = 'p-3';
+                    nameCell.textContent = user.name;
+                    
+                    const balanceCell = row.insertCell();
+                    balanceCell.className = 'p-3 text-right font-bold text-green-600';
+                    balanceCell.textContent = `$${user.balance.toFixed(2)}`;
+                    
+                    if (appState.userId == user.id) {
+                        row.classList.add('bg-blue-100', 'font-semibold', 'border-blue-500', 'border-l-4');
+                    }
+                });
+            }, 500); 
+        }
+
+        // Admin Panel Functions
+        function showAdminTab(tab) {
+            document.querySelectorAll('.admin-content').forEach(content => content.classList.add('hidden'));
+            document.querySelectorAll('.admin-tab').forEach(btn => {
+                btn.classList.remove('border-blue-500', 'font-semibold');
+                btn.classList.add('text-gray-500');
+            });
+
+            document.getElementById(`admin-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab${tab.charAt(0).toUpperCase() + tab.slice(1)}`).classList.add('border-blue-500', 'font-semibold');
+            document.getElementById(`tab${tab.charAt(0).toUpperCase() + tab.slice(1)}`).classList.remove('text-gray-500');
+        }
+
+        function showAddAdModal() {
+            const modalHtml = `
+                <div class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-xl p-6 max-w-sm w-full shadow-2xl">
+                        <h3 class="text-xl font-bold mb-4 text-blue-600">Add New Ad</h3>
+                        <form onsubmit="addNewAd(event)">
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Ad Title</label>
+                                    <input type="text" id="newAdTitle" class="w-full border p-2 rounded" required placeholder="e.g., Watch YouTube Short">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Reward ($)</label>
+                                    <input type="number" id="newAdReward" step="0.01" min="0.01" class="w-full border p-2 rounded" required>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Duration (seconds)</label>
+                                    <input type="number" id="newAdDuration" min="10" class="w-full border p-2 rounded" required>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button type="submit" class="flex-1 bg-blue-500 text-white py-2 rounded hover:bg-blue-600">
+                                        Add Ad
+                                    </button>
+                                    <button type="button" onclick="this.closest('.fixed').remove()" 
+                                            class="flex-1 bg-gray-500 text-white py-2 rounded hover:bg-gray-600">
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+            
+            const modalDiv = document.createElement('div');
+            modalDiv.innerHTML = modalHtml;
+            document.body.appendChild(modalDiv.firstElementChild);
+        }
+
+        function addNewAd(event) {
+            event.preventDefault();
+            const form = event.target;
+            const title = form.querySelector('#newAdTitle').value;
+            const reward = parseFloat(form.querySelector('#newAdReward').value);
+            const duration = parseInt(form.querySelector('#newAdDuration').value);
+            
+            const newId = appState.ads.length + 1;
+            const newAd = { id: newId, title, reward, duration };
+            
+            appState.ads.push(newAd);
+            
+            // In a real app, push to Firebase here
+            
+            showNotification(`Ad '${title}' added successfully!`, 'success');
+            form.closest('.fixed').remove();
+            loadAds();
+        }
+
+        function deleteAd(id) {
+            const adIndex = appState.ads.findIndex(ad => ad.id === id);
+            if (adIndex !== -1) {
+                const deletedAd = appState.ads.splice(adIndex, 1)[0];
+                // In a real app, delete from Firebase here
+                showNotification(`Ad '${deletedAd.title}' deleted.`, 'error');
+                loadAds();
+            }
+        }
+
+
+        // Initialize app when page loads
+        window.addEventListener('load', initApp);
+    </script>
+</body>
+</html>
